@@ -8,6 +8,10 @@ Two gaps in Linda for that list:
   list's Table interface gives the row and column from the cell's index instead.
 - Its rows never carry the selected state, so every one was read as "not selected".
 
+In the Preferences window, Tab in the section list goes to the next section, which GTK 3's list box
+selects and so switches the page: tabbing walked every section and always landed on the last. Tab and
+Shift+Tab there go to the current section's page instead.
+
 A row is read bluntly: "unread" when it is, then sender name, subject, date. Every answer that does
 not change while the list is open is kept, since each question to Evolution is a round trip over the
 accessibility bus and it answers slowly while it syncs.
@@ -20,7 +24,7 @@ from linuxPlatform.atspi.client import Node, NodeGone
 import NVDAObjects.AtSpi as atspiObjects
 from linuxPlatform.atspi import client as atspiClient
 from linuxPlatform.atspi.client import Atspi, call
-from controlTypes import State
+from controlTypes import Role, State
 
 from .rows import _READ_COLUMNS, rowText
 
@@ -170,6 +174,84 @@ class EvolutionRow(atspiObjects.TableRowItem):
 		return states
 
 
+PREFERENCES_TITLE = "Evolution Preferences"
+#: Controls looked through for the first one of a page; a page has a few dozen.
+_PAGE_SEARCH_LIMIT = 400
+#: Containers that take the keyboard in GTK but are no control to land on.
+_CONTAINER_ROLES = frozenset({"scroll pane", "viewport", "panel", "filler", "scroll bar"})
+
+
+def _firstFocusable(c, node: Node) -> Node | None:
+	"""The first control in node, depth first, that takes the keyboard."""
+	seen = 0
+	stack = [node]
+	while stack and seen < _PAGE_SEARCH_LIMIT:
+		current = stack.pop()
+		seen += 1
+		states = c.states(current)
+		if "showing" not in states:
+			continue
+		if (
+			current is not node
+			and {"focusable", "sensitive"} <= states
+			and c.role(current) not in _CONTAINER_ROLES
+		):
+			return current
+		children = atspiObjects.childNodes(current, states)
+		stack.extend(reversed(children))
+	return None
+
+
+class PreferencesSection(atspiObjects.AtSpi):
+	"""A section in the list on the left of Evolution's Preferences window."""
+
+	def _pageNode(self) -> Node | None:
+		# list item -> list box -> viewport -> scroll pane; the page is the scroll pane's sibling.
+		c = handler.client()
+		node = self.node
+		for _ in range(3):
+			node = c.parent(node)
+			if node is None:
+				return None
+		scrollPane = c.parent(node) if c.role(node) != "scroll pane" else node
+		if scrollPane is None:
+			return None
+		container = c.parent(scrollPane)
+		if container is None:
+			return None
+		for child in atspiObjects.childNodes(container):
+			if child != scrollPane:
+				return child
+		return None
+
+	def script_toPage(self, gesture):
+		c = handler.client()
+		try:
+			page = self._pageNode()
+			target = _firstFocusable(c, page) if page is not None else None
+			if target is not None and c.grabFocus(target):
+				return
+		except NodeGone:
+			pass
+		gesture.send()
+
+	__gestures = {"kb:tab": "toPage", "kb:shift+tab": "toPage"}
+
+
+def _isPreferencesSection(obj) -> bool:
+	if obj.role != Role.LISTITEM or getattr(obj, "atspiParentRole", None) != "list box":
+		return False
+	node = getattr(obj, "node", None)
+	if node is None or not _isEvolution(node):
+		return False
+	c = handler.client()
+	try:
+		window = c.topLevel(node)
+		return window is not None and c.name(window) == PREFERENCES_TITLE
+	except NodeGone:
+		return False
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self):
 		super().__init__()
@@ -187,6 +269,9 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 				log.error(f"evolutionFixes: could not patch {name}", exc_info=True)
 
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
+		if atspiObjects.AtSpi in clsList and _isPreferencesSection(obj):
+			clsList.insert(0, PreferencesSection)
+			return
 		if atspiObjects.TableRowItem in clsList:
 			table = getattr(obj, "atspiParentNode", None)
 			if table is not None and isEvolutionList(table):

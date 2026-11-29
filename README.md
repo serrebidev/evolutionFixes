@@ -12,6 +12,11 @@ unread, Google, Security alert, Today 11:02
 "unread" is only said for unread messages, and the sender's email address is left out when they have a
 name.
 
+## Preferences window
+
+Up and Down in the section list switch sections. Tab or Shift+Tab then goes to that section's first
+setting. Without the add-on, Tab moves to the next section and switches to it.
+
 ## Install
 
 Download the `.nvda-addon` file from the latest release and open it with Linda, then restart Linda.
