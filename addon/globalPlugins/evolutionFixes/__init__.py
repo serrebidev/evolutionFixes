@@ -251,6 +251,67 @@ def _isPreferencesSection(obj) -> bool:
 		return False
 
 
+#: Evolution's message list beside each canvas or panel the focus was found on, by that node's key.
+_listNear: dict[object, Node | None] = {}
+#: Levels looked up from the focus, and down from each, for the message list; the canvas around it
+#: is five up and three down from it.
+_NEAR_UP = 6
+_NEAR_DOWN = 4
+_NEAR_WIDTH = 6
+
+
+def _messageListNear(node: Node) -> Node | None:
+	"""Evolution's message list close to node, which is the canvas or panel around it."""
+	if node.key in _listNear:
+		return _listNear[node.key]
+	c = handler.client()
+	found = None
+	ancestor = node
+	try:
+		for _ in range(_NEAR_UP):
+			frontier = [ancestor]
+			for _depth in range(_NEAR_DOWN):
+				following = []
+				for candidate in frontier:
+					if isEvolutionList(candidate):
+						found = candidate
+						break
+					following.extend(atspiObjects.childNodes(candidate, limit=_NEAR_WIDTH))
+				if found is not None:
+					break
+				frontier = following
+			if found is not None:
+				break
+			ancestor = c.parent(ancestor)
+			if ancestor is None:
+				break
+	except NodeGone:
+		return None
+	if len(_listNear) >= _CACHE_LIMIT:
+		_listNear.clear()
+	_listNear[node.key] = found
+	return found
+
+
+def _cursorRowIn(found: Node) -> Node:
+	"""For a focus on the canvas or panel around Evolution's message list, which is what has the
+	keyboard as its window comes back, the selected message's row; otherwise found itself."""
+	c = handler.client()
+	try:
+		if c.role(found) not in ("layered pane", "panel"):
+			return found
+		table = _messageListNear(found)
+		if table is None:
+			return found
+		rows = call(table, Atspi.Table.get_selected_rows) or []
+		if not rows:
+			return found
+		cell = c.cellAt(table, rows[0], 0)
+		return cell or found
+	except NodeGone:
+		return found
+
+
 #: The focus last found in each Evolution window, by the window's node key.
 _lastFocusIn: dict[object, Node] = {}
 
@@ -267,7 +328,7 @@ def _wrapFocusIn(original):
 		if known is not None:
 			try:
 				if "focused" in c.states(known):
-					return handler.activeDescendant(known) or known
+					return _cursorRowIn(handler.activeDescendant(known) or known)
 			except NodeGone:
 				pass
 		try:
@@ -288,14 +349,16 @@ def _wrapFocusIn(original):
 						break
 					holder = c.parent(holder)
 					if holder is None:
-						return found
+						break
 				else:
-					return found
+					holder = None
 			except NodeGone:
-				return found
-			if len(_lastFocusIn) >= _CACHE_LIMIT:
-				_lastFocusIn.clear()
-			_lastFocusIn[window.key] = holder
+				holder = None
+			if holder is not None:
+				if len(_lastFocusIn) >= _CACHE_LIMIT:
+					_lastFocusIn.clear()
+				_lastFocusIn[window.key] = holder
+			return _cursorRowIn(found)
 		return found
 
 	return _focusIn

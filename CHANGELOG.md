@@ -3,6 +3,7 @@
 ## 1.2.0
 
 - Alt+Tab back into Evolution is faster: Linda checks the control that had the focus before searching the whole window, a search that took about 250 ms in a large mailbox.
+- Alt+Tab into Evolution reads the selected message in the list, not "layered pane", and the list has the focus at once.
 - Closing a message window no longer makes Linda search the main window before it is active again.
 
 ## 1.1.0
