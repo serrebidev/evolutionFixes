@@ -1,0 +1,50 @@
+name: release
+
+# Dispatch only: build the add-on on a GitHub runner and publish the release on Forgejo.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and test only, publish nothing"
+        type: boolean
+        default: true
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: python3 -m unittest discover -s tests -v
+      - name: Build
+        id: build
+        run: |
+          version=$(sed -n 's/^version = //p' addon/manifest.ini)
+          test -n "$version"
+          file="evolutionFixes-$version.nvda-addon"
+          (cd addon && zip -r -X "../$file" . -x '*__pycache__*')
+          unzip -l "$file"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.file }}
+          path: ${{ steps.build.outputs.file }}
+      - name: Publish on Forgejo
+        if: ${{ !inputs.dry_run }}
+        env:
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+          API: https://git.serrebiradio.com/api/v1/repos/serrebi/evolutionFixes
+          VERSION: ${{ steps.build.outputs.version }}
+          FILE: ${{ steps.build.outputs.file }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          notes=$(awk -v h="## $VERSION" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md)
+          test -n "$notes"
+          body=$(jq -n --arg tag "$tag" --arg sha "$GITHUB_SHA" --arg notes "$notes" \
+            '{tag_name:$tag, target_commitish:$sha, name:$tag, body:$notes}')
+          id=$(curl -fsS -X POST -H "Authorization: token $FORGEJO_TOKEN" -H 'Content-Type: application/json' \
+            -d "$body" "$API/releases" | jq -r .id)
+          curl -fsS -X POST -H "Authorization: token $FORGEJO_TOKEN" \
+            -F "attachment=@$FILE" "$API/releases/$id/assets?name=$FILE" | jq -r .browser_download_url
