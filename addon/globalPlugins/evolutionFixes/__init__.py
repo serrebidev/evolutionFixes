@@ -270,6 +270,14 @@ def _wrapFocusIn(original):
 					return handler.activeDescendant(known) or known
 			except NodeGone:
 				pass
+		try:
+			if "active" not in c.states(window):
+				# Nothing in a window that is not active has the focus yet: asked as a message window
+				# closes, before its main window is active again, the search found nothing and cost
+				# hundreds of milliseconds. The window's activation follows and asks again.
+				return None
+		except NodeGone:
+			return None
 		found = original(window)
 		if found is not None:
 			# The object that holds the focused state, not the row inside it, is what is asked next time.
