@@ -108,7 +108,14 @@ def _patch(module, name, makeWrapper):
 def _wrapFocusCandidate(original):
 	def _focusCandidate(event):
 		node = original(event)
-		if node is not None or event[0] != "object:active-descendant-changed":
+		if node is not None:
+			if _isEvolution(node):
+				row = _cursorRowIn(node)
+				if row != node:
+					log.debug(f"evolutionFixes: focus on {node} taken to the selected message {row}")
+				return row
+			return node
+		if event[0] != "object:active-descendant-changed":
 			return node
 		source, anyData = event[1], event[4]
 		if isinstance(anyData, Node) and isEvolutionList(source):
@@ -302,9 +309,11 @@ def _cursorRowIn(found: Node) -> Node:
 			return found
 		table = _messageListNear(found)
 		if table is None:
+			log.debug(f"evolutionFixes: no message list near {found}")
 			return found
 		rows = call(table, Atspi.Table.get_selected_rows) or []
 		if not rows:
+			log.debug(f"evolutionFixes: no message selected in {table}")
 			return found
 		cell = c.cellAt(table, rows[0], 0)
 		return cell or found
