@@ -17,6 +17,7 @@ not change while the list is open is kept, since each question to Evolution is a
 accessibility bus and it answers slowly while it syncs.
 """
 
+import api
 import globalPluginHandler
 from logHandler import log
 from linuxPlatform.atspi import handler
@@ -235,8 +236,6 @@ class PreferencesSection(atspiObjects.AtSpi):
 			pass
 		gesture.send()
 
-	__gestures = {"kb:tab": "toPage", "kb:shift+tab": "toPage"}
-
 
 def _isPreferencesSection(obj) -> bool:
 	if obj.role != Role.LISTITEM or getattr(obj, "atspiParentRole", None) != "list box":
@@ -267,6 +266,26 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 					self._originals.append((module, name, original))
 			except Exception:
 				log.error(f"evolutionFixes: could not patch {name}", exc_info=True)
+
+	#: Linda keeps from the application only the keys a global plugin binds, so Tab is bound here, and
+	#: only while a Preferences section has the focus: bound everywhere, every Tab would wait on NVDA.
+	_SECTION_GESTURES = {"kb:tab": "sectionTab", "kb:shift+tab": "sectionTab"}
+
+	def event_gainFocus(self, obj, nextHandler):
+		inSection = isinstance(obj, PreferencesSection)
+		if inSection != bool(self._gestureMap):
+			if inSection:
+				self.bindGestures(self._SECTION_GESTURES)
+			else:
+				self.clearGestureBindings()
+		nextHandler()
+
+	def script_sectionTab(self, gesture):
+		focus = api.getFocusObject()
+		if isinstance(focus, PreferencesSection):
+			focus.script_toPage(gesture)
+		else:
+			gesture.send()
 
 	def chooseNVDAObjectOverlayClasses(self, obj, clsList):
 		if atspiObjects.AtSpi in clsList and _isPreferencesSection(obj):
