@@ -251,6 +251,48 @@ def _isPreferencesSection(obj) -> bool:
 		return False
 
 
+#: The focus last found in each Evolution window, by the window's node key.
+_lastFocusIn: dict[object, Node] = {}
+
+
+def _wrapFocusIn(original):
+	def _focusIn(window):
+		# On Alt+Tab back, Linda searches the whole window for the focused object, and in Evolution that
+		# walks the message list's tens of thousands of rows (250 ms and more). The focus is usually
+		# where it was, which one question confirms.
+		if not _isEvolution(window):
+			return original(window)
+		c = handler.client()
+		known = _lastFocusIn.get(window.key)
+		if known is not None:
+			try:
+				if "focused" in c.states(known):
+					return handler.activeDescendant(known) or known
+			except NodeGone:
+				pass
+		found = original(window)
+		if found is not None:
+			# The object that holds the focused state, not the row inside it, is what is asked next time.
+			holder = found
+			try:
+				for _ in range(4):
+					if "focused" in c.states(holder):
+						break
+					holder = c.parent(holder)
+					if holder is None:
+						return found
+				else:
+					return found
+			except NodeGone:
+				return found
+			if len(_lastFocusIn) >= _CACHE_LIMIT:
+				_lastFocusIn.clear()
+			_lastFocusIn[window.key] = holder
+		return found
+
+	return _focusIn
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self):
 		super().__init__()
@@ -259,6 +301,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 			(handler, "_focusCandidate", _wrapFocusCandidate),
 			(atspiObjects, "_gtkRowTableColumns", _wrapRowTableColumns),
 			(atspiClient.Client, "cellPosition", _wrapCellPosition),
+			(handler, "_focusIn", _wrapFocusIn),
 		):
 			try:
 				original = _patch(module, name, wrap)

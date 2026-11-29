@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- Alt+Tab back into Evolution is faster: Linda checks the control that had the focus before searching the whole window, a search that took about 250 ms in a large mailbox.
+
 ## 1.1.0
 
 - Preferences window: Tab and Shift+Tab in the section list go to the current section's settings. Before, Tab went to the next section and switched to it, so tabbing always ended on Appearance.
