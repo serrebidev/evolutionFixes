@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- The add-on package now carries this version's changes in its manifest, so the NVDA Add-on Store shows them as the version's What's new. No change to how Linda reads Evolution's message list.
+
 ## 1.2.0
 
 - Alt+Tab back into Evolution is faster: Linda checks the control that had the focus before searching the whole window, a search that took about 250 ms in a large mailbox.
