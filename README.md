@@ -1,4 +1,6 @@
 # Evolution Message List Fixes
+**Retired.** Linda itself now does all of this: getlinda/linda#90 (focus, row reading, Preferences Tab, Alt+Tab) and getlinda/linda#122 (no "not selected", no self-naming columns). Evolution 3.64 also describes its message list icons itself (GNOME/evolution!263). Uninstall this add-on; with it, Linda patches the same code twice.
+
 
 A Linda (NVDA on Linux) add-on that makes Evolution's mail list usable.
 
