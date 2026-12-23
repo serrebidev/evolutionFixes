@@ -26,7 +26,7 @@ jobs:
           unzip -l "$file"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "file=$file" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build.outputs.file }}
           path: ${{ steps.build.outputs.file }}
